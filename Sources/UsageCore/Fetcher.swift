@@ -52,7 +52,7 @@ public enum UsageFetcher {
     }
 
     private static func codex(_ executable: URL, _ environment: [String: String]) throws -> ProviderUsage {
-        let hello = #"{"id":1,"method":"initialize","params":{"clientInfo":{"name":"ai_usage_monitor","title":"AI Usage Monitor","version":"1.0.0"}}}"#
+        let hello = #"{"id":1,"method":"initialize","params":{"clientInfo":{"name":"ai_usage_monitor","title":"AI Usage Monitor","version":"1.1.0"}}}"#
         let output = try CommandRunner.run(executable, ["app-server"], environment: environment, input: [hello]) { line, send in
             switch field(line, "id") as? Int {
             case 1:

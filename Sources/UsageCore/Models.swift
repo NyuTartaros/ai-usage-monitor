@@ -15,18 +15,23 @@ public enum ProviderID: String, CaseIterable, Codable, Sendable {
 /// One quota window, such as a 5-hour or weekly limit.
 public struct UsageWindow: Codable, Equatable, Identifiable, Sendable {
     public let id: String
+    /// Heading shared by related limits, such as a pool of models. nil when the label says enough.
+    public let group: String?
     public let label: String
     /// 0...100
     public let remainingPercent: Double
     /// nil when the service reports no reset time, for example before the window is first used.
     public let resetsAt: Date?
 
-    public init(id: String, label: String, remainingPercent: Double, resetsAt: Date?) {
+    public init(id: String, group: String? = nil, label: String, remainingPercent: Double, resetsAt: Date?) {
         self.id = id
+        self.group = group
         self.label = label
         self.remainingPercent = min(100, max(0, remainingPercent))
         self.resetsAt = resetsAt
     }
+
+    public var fullLabel: String { group.map { "\($0), \(label)" } ?? label }
 }
 
 /// A reset the user can spend at any time to refill a limit early.

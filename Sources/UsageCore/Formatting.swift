@@ -1,9 +1,9 @@
 import Foundation
 
 public enum UsageFormat {
-    /// Rounds down, so the app never shows more quota than is left.
+    /// Rounds to the nearest whole number, as the CLIs do, so both show the same figure.
     public static func percent(_ value: Double) -> String {
-        "\(Int((value + 1e-9).rounded(.down)))%"
+        "\(Int(value.rounded()))%"
     }
 
     public static func moment(_ date: Date, now: Date = Date(), timeZone: TimeZone = .current) -> String {
@@ -17,8 +17,8 @@ public enum UsageFormat {
             [.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: date)
         ).day ?? 0
         switch days {
-        case 0: formatter.dateFormat = "'today' h:mm a"
-        case 1: formatter.dateFormat = "'tomorrow' h:mm a"
+        case 0: formatter.dateFormat = "'Today', h:mm a"
+        case 1: formatter.dateFormat = "'Tomorrow', h:mm a"
         default: formatter.dateFormat = "EEE, MMM d, h:mm a"
         }
         return formatter.string(from: date)
@@ -37,14 +37,27 @@ public enum UsageFormat {
 
     public static func windowLabel(minutes: Int?) -> String {
         guard let minutes, minutes > 0 else { return "Limit" }
-        if minutes == 10080 { return "Weekly limit" }
-        if minutes % 1440 == 0 { return "\(minutes / 1440)-day limit" }
-        if minutes % 60 == 0 { return "\(minutes / 60)-hour limit" }
-        return "\(minutes)-minute limit"
+        if minutes == 10080 { return "Weekly" }
+        if minutes % 1440 == 0 { return "\(minutes / 1440)-day" }
+        if minutes % 60 == 0 { return "\(minutes / 60)-hour" }
+        return "\(minutes)-minute"
     }
 
+    /// Tells "none left" apart from "the CLI does not say".
     public static func resetsLeft(_ usage: ProviderUsage) -> String {
-        guard let count = usage.resetsLeft else { return "not reported by CLI" }
-        return "\(count)"
+        switch usage.resetsLeft {
+        case nil: return "Resets left"
+        case 0: return "No resets left"
+        case 1: return "1 reset left"
+        case let count?: return "\(count) resets left"
+        }
+    }
+
+    public static func clock(_ date: Date, timeZone: TimeZone = .current) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = timeZone
+        formatter.dateFormat = "h:mm a"
+        return formatter.string(from: date)
     }
 }

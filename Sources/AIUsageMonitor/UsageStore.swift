@@ -25,6 +25,11 @@ final class UsageStore: ObservableObject {
 
     var isLoading: Bool { entries.values.contains(where: \.loading) }
 
+    /// When every number without a warning next to it was read, going by the oldest of them.
+    var lastUpdated: Date? {
+        entries.values.filter { $0.error == nil }.compactMap(\.usage?.fetchedAt).min()
+    }
+
     var lowestRemaining: Double? {
         entries.values.compactMap(\.usage).flatMap(\.windows).map(\.remainingPercent).min()
     }

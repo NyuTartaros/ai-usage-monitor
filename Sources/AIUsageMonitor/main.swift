@@ -15,9 +15,9 @@ if CommandLine.arguments.contains("--print") {
                 print("\(provider.displayName)  \(usage.plan ?? "")")
                 for window in usage.windows {
                     let reset = window.resetsAt.map { "resets \(UsageFormat.moment($0)) (\(UsageFormat.timeLeft(until: $0) ?? "now"))" } ?? "no reset time yet"
-                    print("  \(window.label)  \(UsageFormat.percent(window.remainingPercent)) left  \(reset)")
+                    print("  \(window.fullLabel)  \(UsageFormat.percent(window.remainingPercent)) left  \(reset)")
                 }
-                print("  Resets left: \(UsageFormat.resetsLeft(usage))")
+                print("  \(UsageFormat.resetsLeft(usage))\(usage.resetsLeft == nil ? ": not reported by the CLI" : "")")
                 for reset in usage.resets {
                     let expiry = reset.expiresAt.map { "expires \(UsageFormat.moment($0)) (\(UsageFormat.timeLeft(until: $0) ?? "now"))" } ?? "no expiry given"
                     print("    \(reset.label): \(expiry)")
@@ -35,7 +35,7 @@ if CommandLine.arguments.contains("--print") {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let store = UsageStore()
-    private let popover = NSPopover()
+    private var panel: DropdownPanel!
     private var statusItem: NSStatusItem!
     private var subscription: AnyCancellable?
 
@@ -45,31 +45,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem.button?.target = self
         statusItem.button?.action = #selector(togglePanel)
         statusItem.button?.imagePosition = .imageLeading
+        statusItem.button?.sendAction(on: .leftMouseDown)
 
-        let host = NSHostingController(rootView: PanelView(store: store))
-        host.sizingOptions = .preferredContentSize
-        popover.contentViewController = host
-        popover.behavior = .transient
+        panel = DropdownPanel(rootView: PanelView(store: store))
 
         subscription = store.objectWillChange.receive(on: RunLoop.main).sink { [weak self] _ in self?.updateIcon() }
         updateIcon()
         store.start()
+        if let flag = CommandLine.arguments.firstIndex(of: "--snapshot"), CommandLine.arguments.count > flag + 1 {
+            panel.writeSnapshot(to: URL(fileURLWithPath: CommandLine.arguments[flag + 1])) // For the README, with --demo.
+            NSApp.terminate(nil)
+        }
     }
 
     /// Opening the app again (from Finder or Spotlight) shows the panel, in case the icon is hidden behind the notch.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
-        if !popover.isShown { togglePanel() }
+        if !panel.isVisible { togglePanel() }
         return false
     }
 
     @objc private func togglePanel() {
-        if popover.isShown {
-            popover.performClose(nil)
-        } else if let button = statusItem.button {
+        if panel.isVisible {
+            panel.close()
+        } else if let button = statusItem.button, !panel.wasJustDismissed {
             store.refresh(olderThan: 60)
-            NSApp.activate(ignoringOtherApps: true)
-            popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
-            popover.contentViewController?.view.window?.makeKey()
+            panel.open(below: button)
         }
     }
 

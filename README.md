@@ -1,6 +1,6 @@
 # AI Usage Monitor
 
-A macOS menu bar app that shows how much of your Codex, Claude and Gemini (Antigravity) limits is left. Click the gauge icon to see, for each limit:
+A macOS menu bar app that shows how much of your Codex, Claude and Gemini (Antigravity) limits is left, including the Claude and GPT models in Antigravity. Click the gauge icon to see, for each limit:
 
 - a health bar with the percentage left
 - when it resets, and how long until then
@@ -38,7 +38,10 @@ These are account queries, like typing `/usage` or `/status`. No prompt is sent 
 
 Good to know:
 
-- Claude Code does not report banked resets, so the panel links to claude.ai for those.
+- Percentages are rounded the same way as in each CLI.
+- "No resets left" means zero. When a CLI does not report resets, the panel says so. Claude Code is one of these, so the panel links to claude.ai.
+- If a check fails, the last numbers stay visible with a warning and the time they were read.
+- Antigravity counts Claude and GPT models against one shared limit, so they appear together.
 - Antigravity leaves banked resets out of its reply when there are none. Reading them is based on the field names in the CLI and has not been tested with a real one.
 - The Claude query is not a documented interface, so a Claude Code update could break it.
 

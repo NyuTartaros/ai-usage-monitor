@@ -38,10 +38,10 @@ public enum CodexParser {
         for limit in limits {
             for key in ["primary", "secondary"] {
                 guard let window = limit.value[key] as? JSON, let used = number(window["usedPercent"]) else { continue }
-                var label = UsageFormat.windowLabel(minutes: number(window["windowDurationMins"]).map(Int.init))
-                if limit.id != mainID { label += " (\(limit.value["limitName"] as? String ?? limit.id))" }
+                let label = UsageFormat.windowLabel(minutes: number(window["windowDurationMins"]).map(Int.init))
+                let group = limit.id == mainID ? nil : limit.value["limitName"] as? String ?? limit.id
                 windows.append(UsageWindow(
-                    id: "\(limit.id).\(key)", label: label, remainingPercent: 100 - used,
+                    id: "\(limit.id).\(key)", group: group, label: label, remainingPercent: 100 - used,
                     resetsAt: number(window["resetsAt"]).map(Date.init(timeIntervalSince1970:))
                 ))
             }
@@ -70,30 +70,29 @@ public enum ClaudeParser {
         }
 
         var windows: [UsageWindow] = []
-        for limit in rates["limits"] as? [JSON] ?? [] {
-            guard let used = number(limit["percent_precise"]) ?? number(limit["percent"]) else { continue }
+        let limits = rates["limits"] as? [JSON] ?? []
+        let hasModelLimits = limits.contains { $0["kind"] as? String == "weekly_scoped" }
+        for limit in limits {
+            // The whole number is the one `/usage` shows. `percent_precise` can round the other way once subtracted from 100.
+            guard let used = number(limit["percent"]) ?? number(limit["percent_precise"]) else { continue }
             let kind = limit["kind"] as? String ?? "limit"
             let group = limit["group"] as? String ?? ""
             let model = ((limit["scope"] as? JSON)?["model"] as? JSON)?["display_name"] as? String
-            var label = group == "weekly" ? "Weekly limit" : (group == "session" ? "5-hour limit" : kind)
-            if let model {
-                label += " (\(model))"
-            } else if kind == "weekly_all" {
-                label += " (all models)"
-            }
+            let period = group == "weekly" ? "Weekly" : (group == "session" ? "5-hour" : kind)
+            let scope = model ?? (kind == "weekly_all" && hasModelLimits ? "All models" : nil)
             windows.append(UsageWindow(
-                id: "\(windows.count).\(kind)", label: label,
+                id: "\(windows.count).\(kind)", group: scope == nil ? nil : period, label: scope ?? period,
                 remainingPercent: 100 - used, resetsAt: isoDate(limit["resets_at"])
             ))
         }
         if windows.isEmpty {
-            for (key, label) in [
-                ("five_hour", "5-hour limit"), ("seven_day", "Weekly limit (all models)"),
-                ("seven_day_opus", "Weekly limit (Opus)"), ("seven_day_sonnet", "Weekly limit (Sonnet)"),
-            ] {
+            for (key, group, label) in [
+                ("five_hour", nil, "5-hour"), ("seven_day", nil, "Weekly"),
+                ("seven_day_opus", "Weekly", "Opus"), ("seven_day_sonnet", "Weekly", "Sonnet"),
+            ] as [(String, String?, String)] {
                 guard let window = rates[key] as? JSON,
-                      let used = number(window["utilization_precise"]) ?? number(window["utilization"]) else { continue }
-                windows.append(UsageWindow(id: key, label: label, remainingPercent: 100 - used, resetsAt: isoDate(window["resets_at"])))
+                      let used = number(window["utilization"]) else { continue }
+                windows.append(UsageWindow(id: key, group: group, label: label, remainingPercent: 100 - used, resetsAt: isoDate(window["resets_at"])))
             }
         }
         guard !windows.isEmpty else { throw UsageError.service("Claude returned no limits right now. Will retry automatically.") }
@@ -102,6 +101,10 @@ public enum ClaudeParser {
 }
 
 public enum AntigravityParser {
+    private static func sentenceCase(_ name: String?) -> String? {
+        name?.hasSuffix(" Models") == true ? name!.dropLast(6) + "models" : name
+    }
+
     /// Parses the output of `agy usage --json`.
     public static func parse(_ data: Data, now: Date = Date()) throws -> ProviderUsage {
         let reply = try object(data)
@@ -110,20 +113,18 @@ public enum AntigravityParser {
             let message = reply["error"] as? String ?? reply["response"] as? String
             throw UsageError.service(message.map { String($0.prefix(160)) } ?? "Antigravity returned no usage limits")
         }
-        // Antigravity also sells Claude and GPT models from a separate pool; only the Gemini pool belongs here.
-        let buckets = groups.flatMap { $0["buckets"] as? [JSON] ?? [] }
-            .filter { ($0["id"] as? String ?? "").hasPrefix("gemini") }
+        // Gemini models share one pool. Claude and GPT models share another, which Antigravity does not split further.
         let order = ["5h": 0, "weekly": 1]
-        let windows = buckets.compactMap { bucket -> (Int, UsageWindow)? in
+        let windows = groups.flatMap { group in (group["buckets"] as? [JSON] ?? []).compactMap { bucket -> (Int, UsageWindow)? in
             guard let fraction = number(bucket["remaining_fraction"]) else { return nil }
             let kind = bucket["window"] as? String ?? ""
-            let label = kind == "5h" ? "5-hour limit" : (kind == "weekly" ? "Weekly limit" : (bucket["name"] as? String ?? "Limit"))
+            let label = kind == "5h" ? "5-hour" : (kind == "weekly" ? "Weekly" : (bucket["name"] as? String ?? "Limit"))
             return (order[kind] ?? 2, UsageWindow(
-                id: bucket["id"] as? String ?? label, label: label,
+                id: bucket["id"] as? String ?? label, group: sentenceCase(group["name"] as? String), label: label,
                 remainingPercent: fraction * 100, resetsAt: isoDate(bucket["reset_time"])
             ))
-        }.sorted { $0.0 < $1.0 }.map(\.1)
-        guard !windows.isEmpty else { throw UsageError.service("Antigravity returned no Gemini limits") }
+        }.sorted { $0.0 < $1.0 }.map(\.1) }
+        guard !windows.isEmpty else { throw UsageError.service("Antigravity returned no usage limits") }
         // `banked_resets` is left out of the reply when there are none.
         let resets = (body["banked_resets"] as? [JSON] ?? []).flatMap { item in
             Array(
