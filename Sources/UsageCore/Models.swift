@@ -1,0 +1,77 @@
+import Foundation
+
+public enum ProviderID: String, CaseIterable, Codable, Sendable {
+    case codex, claude, gemini
+
+    public var displayName: String {
+        switch self {
+        case .codex: return "Codex"
+        case .claude: return "Claude"
+        case .gemini: return "Gemini"
+        }
+    }
+}
+
+/// One quota window, such as a 5-hour or weekly limit.
+public struct UsageWindow: Codable, Equatable, Identifiable, Sendable {
+    public let id: String
+    public let label: String
+    /// 0...100
+    public let remainingPercent: Double
+    /// nil when the service reports no reset time, for example before the window is first used.
+    public let resetsAt: Date?
+
+    public init(id: String, label: String, remainingPercent: Double, resetsAt: Date?) {
+        self.id = id
+        self.label = label
+        self.remainingPercent = min(100, max(0, remainingPercent))
+        self.resetsAt = resetsAt
+    }
+}
+
+/// A reset the user can spend at any time to refill a limit early.
+public struct BankedReset: Codable, Equatable, Sendable {
+    public let label: String
+    public let expiresAt: Date?
+
+    public init(label: String, expiresAt: Date?) {
+        self.label = label
+        self.expiresAt = expiresAt
+    }
+}
+
+public struct ProviderUsage: Codable, Equatable, Sendable {
+    public let provider: ProviderID
+    public let plan: String?
+    public let windows: [UsageWindow]
+    /// How many resets are left to spend. nil when the CLI does not report them, which is not the same as zero.
+    public let resetsLeft: Int?
+    /// One entry per reset the service gave details for, soonest expiry first. Can be shorter than `resetsLeft`.
+    public let resets: [BankedReset]
+    public let fetchedAt: Date
+
+    public init(provider: ProviderID, plan: String?, windows: [UsageWindow], resetsLeft: Int? = nil, resets: [BankedReset] = [], fetchedAt: Date = Date()) {
+        self.provider = provider
+        self.plan = plan
+        self.windows = windows
+        self.resetsLeft = resetsLeft
+        self.resets = resets.sorted { ($0.expiresAt ?? .distantFuture) < ($1.expiresAt ?? .distantFuture) }
+        self.fetchedAt = fetchedAt
+    }
+}
+
+public enum UsageError: LocalizedError, Equatable {
+    case notInstalled(String)
+    case timedOut
+    case service(String)
+    case unexpectedResponse(String)
+
+    public var errorDescription: String? {
+        switch self {
+        case .notInstalled(let what): return "\(what)"
+        case .timedOut: return "Timed out. Will retry automatically."
+        case .service(let message): return message
+        case .unexpectedResponse(let message): return "Unexpected response: \(message)"
+        }
+    }
+}
