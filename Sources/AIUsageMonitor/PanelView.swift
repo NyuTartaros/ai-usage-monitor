@@ -108,7 +108,14 @@ private struct ProviderSection: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 4) {
                 Text(provider.displayName).fontWeight(.bold)
-                if let plan = entry.usage?.plan { Text(plan.prefix(1).uppercased() + plan.dropFirst()) }
+                if let plan = entry.usage?.plan {
+                    Text(plan.name)
+                    Spacer(minLength: 8)
+                    if let price = plan.price {
+                        Text(price).font(.system(size: 12)).foregroundStyle(Palette.quiet)
+                            .help("US list price for monthly billing. Your own price can differ.")
+                    }
+                }
             }
             .font(.system(size: 14)).foregroundStyle(Palette.ink)
             .padding(.bottom, 10)

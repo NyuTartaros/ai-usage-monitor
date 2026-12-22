@@ -52,7 +52,7 @@ public enum UsageFetcher {
     }
 
     private static func codex(_ executable: URL, _ environment: [String: String]) throws -> ProviderUsage {
-        let hello = #"{"id":1,"method":"initialize","params":{"clientInfo":{"name":"ai_usage_monitor","title":"AI Usage Monitor","version":"1.1.0"}}}"#
+        let hello = #"{"id":1,"method":"initialize","params":{"clientInfo":{"name":"ai_usage_monitor","title":"AI Usage Monitor","version":"1.2.0"}}}"#
         let output = try CommandRunner.run(executable, ["app-server"], environment: environment, input: [hello]) { line, send in
             switch field(line, "id") as? Int {
             case 1:
@@ -73,11 +73,46 @@ public enum UsageFetcher {
         let output = try CommandRunner.run(executable, arguments, environment: environment, input: [request]) { line, _ in
             field(line, "type") as? String == "control_response"
         }
-        return try ClaudeParser.parse(nonEmpty(output))
+        // Tells the sizes of Max apart. Without it the plan is only less exact.
+        let account = try? CommandRunner.run(executable, ["auth", "status", "--json"], environment: environment, timeout: 10)
+        return try ClaudeParser.parse(nonEmpty(output), account: account?.data)
     }
 
     private static func antigravity(_ executable: URL, _ environment: [String: String]) throws -> ProviderUsage {
-        try AntigravityParser.parse(nonEmpty(CommandRunner.run(executable, ["usage", "--json"], environment: environment)))
+        let usage = try AntigravityParser.parse(nonEmpty(CommandRunner.run(executable, ["usage", "--json"], environment: environment)))
+        return usage.with(plan: antigravityPlan(executable, environment))
+    }
+
+    private static let planLock = NSLock()
+    nonisolated(unsafe) private static var savedPlan: (plan: Plan, readAt: Date)?
+
+    /// Antigravity names the plan only when a session opens, so one is opened and closed without a prompt. It runs in a
+    /// temporary data folder, which keeps it out of the user's history, settings and MCP servers. Read every 6 hours.
+    private static func antigravityPlan(_ executable: URL, _ environment: [String: String]) -> Plan? {
+        planLock.lock()
+        defer { planLock.unlock() }
+        if let saved = savedPlan, Date().timeIntervalSince(saved.readAt) < 6 * 3600 { return saved.plan }
+
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("AIUsageMonitor-\(UUID().uuidString)", isDirectory: true)
+        guard (try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)) != nil else { return savedPlan?.plan }
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        let hello = #"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":1,"clientCapabilities":{}}}"#
+        let parameters: [String: Any] = ["cwd": folder.path, "mcpServers": [String]()]
+        let open: [String: Any] = ["jsonrpc": "2.0", "id": 2, "method": "session/new", "params": parameters]
+        guard let request = try? JSONSerialization.data(withJSONObject: open) else { return savedPlan?.plan }
+        let output = try? CommandRunner.run(
+            executable, ["acp", "--gemini-dir", folder.path, "--include-default-customizations=false"],
+            environment: environment, input: [hello], timeout: 15
+        ) { line, send in
+            switch field(line, "id") as? Int {
+            case 1: send(String(decoding: request, as: UTF8.self)); return false
+            case 2: return true
+            default: return false
+            }
+        }
+        if let plan = output.flatMap({ AntigravityParser.plan($0.data) }) { savedPlan = (plan, Date()) }
+        return savedPlan?.plan
     }
 
     private static func nonEmpty(_ output: CommandRunner.Output) throws -> Data {

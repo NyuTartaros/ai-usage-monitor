@@ -53,13 +53,14 @@ public enum CodexParser {
         let resets = (credits?["credits"] as? [JSON] ?? [])
             .filter { $0["status"] as? String == "available" }
             .map { BankedReset(label: $0["title"] as? String ?? "Reset", expiresAt: number($0["expiresAt"]).map(Date.init(timeIntervalSince1970:))) }
-        return ProviderUsage(provider: .codex, plan: main?["planType"] as? String, windows: windows, resetsLeft: resetsLeft, resets: resets, fetchedAt: now)
+        return ProviderUsage(provider: .codex, plan: PlanCatalog.codex(main?["planType"] as? String), windows: windows, resetsLeft: resetsLeft, resets: resets, fetchedAt: now)
     }
 }
 
 public enum ClaudeParser {
     /// Parses the `control_response` to a `get_usage` control request.
-    public static func parse(_ data: Data, now: Date = Date()) throws -> ProviderUsage {
+    /// `account` is the output of `claude auth status --json`. Only the plan is read from it.
+    public static func parse(_ data: Data, account: Data? = nil, now: Date = Date()) throws -> ProviderUsage {
         guard let response = try object(data)["response"] as? JSON else { throw UsageError.unexpectedResponse("no response") }
         if response["subtype"] as? String == "error" {
             throw UsageError.service(response["error"] as? String ?? "Claude returned an error")
@@ -96,13 +97,22 @@ public enum ClaudeParser {
             }
         }
         guard !windows.isEmpty else { throw UsageError.service("Claude returned no limits right now. Will retry automatically.") }
-        return ProviderUsage(provider: .claude, plan: body["subscription_type"] as? String, windows: windows, fetchedAt: now)
+        let tier = account.flatMap { try? object($0) }?["planTier"] as? String
+        let plan = PlanCatalog.claude(tier: tier, subscription: body["subscription_type"] as? String)
+        return ProviderUsage(provider: .claude, plan: plan, windows: windows, fetchedAt: now)
     }
 }
 
 public enum AntigravityParser {
     private static func sentenceCase(_ name: String?) -> String? {
         name?.hasSuffix(" Models") == true ? name!.dropLast(6) + "models" : name
+    }
+
+    /// Reads the plan from the reply to `session/new` in `agy acp`. `agy usage --json` does not include it.
+    public static func plan(_ data: Data) -> Plan? {
+        let result = (try? object(data))?["result"] as? JSON
+        let details = (result?["_meta"] as? JSON)?["antigravity"] as? JSON
+        return PlanCatalog.antigravity((details?["tier"] as? JSON)?["name"] as? String)
     }
 
     /// Parses the output of `agy usage --json`.
@@ -132,6 +142,6 @@ public enum AntigravityParser {
                 count: min(50, max(0, number(item["remaining_count"]).map { Int($0) } ?? 1))
             )
         }
-        return ProviderUsage(provider: .gemini, plan: "Antigravity", windows: windows, resetsLeft: resets.count, resets: resets, fetchedAt: now)
+        return ProviderUsage(provider: .gemini, plan: nil, windows: windows, resetsLeft: resets.count, resets: resets, fetchedAt: now)
     }
 }

@@ -12,7 +12,7 @@ if CommandLine.arguments.contains("--print") {
         for provider in ProviderID.allCases {
             do {
                 let usage = try await UsageFetcher.fetch(provider)
-                print("\(provider.displayName)  \(usage.plan ?? "")")
+                print([provider.displayName, usage.plan?.name, usage.plan?.price].compactMap { $0 }.joined(separator: "  "))
                 for window in usage.windows {
                     let reset = window.resetsAt.map { "resets \(UsageFormat.moment($0)) (\(UsageFormat.timeLeft(until: $0) ?? "now"))" } ?? "no reset time yet"
                     print("  \(window.fullLabel)  \(UsageFormat.percent(window.remainingPercent)) left  \(reset)")

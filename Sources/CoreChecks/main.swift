@@ -59,6 +59,27 @@ check(gemini.resetsLeft == 2 && gemini.resets.allSatisfy { $0.expiresAt != nil }
 check(claude.resetsLeft == nil, "claude: resets are unknown, not zero")
 check(throwsService { _ = try AntigravityParser.parse(Data(#"{"status":"ERROR","error":"login"}"#.utf8)) }, "gemini: error reply")
 
+// Plans
+func codexPlan(_ code: String) throws -> Plan? {
+    try CodexParser.parse(Data(#"{"result":{"rateLimits":{"planType":"\#(code)","primary":{"usedPercent":1}}}}"#.utf8)).plan
+}
+func claudePlan(_ subscription: String, account: String?) throws -> Plan? {
+    let reply = #"{"response":{"response":{"subscription_type":"\#(subscription)","rate_limits":{"five_hour":{"utilization":1}}}}}"#
+    return try ClaudeParser.parse(Data(reply.utf8), account: account.map { Data($0.utf8) }).plan
+}
+func geminiPlan(_ name: String) -> Plan? {
+    AntigravityParser.plan(Data(#"{"id":2,"result":{"_meta":{"antigravity":{"tier":{"name":"\#(name)"}}}}}"#.utf8))
+}
+check(try ["go", "plus", "prolite", "pro", "promax"].map { try codexPlan($0)?.price } == ["$8/mo", "$20/mo", "$100/mo", "$200/mo", "$500/mo"], "plan: codex prices")
+check(try codexPlan("business") == Plan(name: "Business") && codexPlan("unknown") == nil, "plan: no price for other codex plans")
+check(try claudePlan("max", account: #"{"planTier":"max_5x"}"#) == Plan(name: "Max", price: "$100/mo"), "plan: claude max")
+check(try claudePlan("max", account: #"{"planTier":"max_20x"}"#) == Plan(name: "Ultra", price: "$200/mo"), "plan: claude ultra")
+check(try claudePlan("max", account: nil)?.price == "$100 or $200/mo" && claudePlan("max", account: "not json")?.name == "Max", "plan: claude max of unknown size")
+check(try claudePlan("pro", account: "{}")?.price == "$20/mo" && claudePlan("team", account: nil) == Plan(name: "Team"), "plan: claude pro and team")
+check(geminiPlan("Google AI Pro")?.price == "$19.99/mo" && geminiPlan("Google AI Ultra")?.price == "From $99.99/mo", "plan: gemini prices")
+check(geminiPlan("Team Standard") == Plan(name: "Team Standard") && geminiPlan("") == nil, "plan: other gemini plans")
+check(AntigravityParser.plan(Data(#"{"id":2,"error":{"message":"x"}}"#.utf8)) == nil && gemini.plan == nil, "plan: gemini plan missing")
+
 // Formatting
 check(UsageFormat.percent(76.93) == "77%" && UsageFormat.percent(89.72) == "90%" && UsageFormat.percent(76.4) == "76%", "percent rounds to nearest")
 func shownByGemini(_ fraction: String) throws -> String {

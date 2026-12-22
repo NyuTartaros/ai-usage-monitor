@@ -47,7 +47,7 @@ public struct BankedReset: Codable, Equatable, Sendable {
 
 public struct ProviderUsage: Codable, Equatable, Sendable {
     public let provider: ProviderID
-    public let plan: String?
+    public let plan: Plan?
     public let windows: [UsageWindow]
     /// How many resets are left to spend. nil when the CLI does not report them, which is not the same as zero.
     public let resetsLeft: Int?
@@ -55,13 +55,17 @@ public struct ProviderUsage: Codable, Equatable, Sendable {
     public let resets: [BankedReset]
     public let fetchedAt: Date
 
-    public init(provider: ProviderID, plan: String?, windows: [UsageWindow], resetsLeft: Int? = nil, resets: [BankedReset] = [], fetchedAt: Date = Date()) {
+    public init(provider: ProviderID, plan: Plan?, windows: [UsageWindow], resetsLeft: Int? = nil, resets: [BankedReset] = [], fetchedAt: Date = Date()) {
         self.provider = provider
         self.plan = plan
         self.windows = windows
         self.resetsLeft = resetsLeft
         self.resets = resets.sorted { ($0.expiresAt ?? .distantFuture) < ($1.expiresAt ?? .distantFuture) }
         self.fetchedAt = fetchedAt
+    }
+
+    func with(plan: Plan?) -> ProviderUsage {
+        ProviderUsage(provider: provider, plan: plan, windows: windows, resetsLeft: resetsLeft, resets: resets, fetchedAt: fetchedAt)
     }
 }
 

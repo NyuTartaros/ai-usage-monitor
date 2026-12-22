@@ -6,18 +6,18 @@ enum DemoData {
     static func usages(now: Date = Date()) -> [ProviderUsage] {
         let (hour, day) = (3600.0, 86400.0)
         return [
-            ProviderUsage(provider: .codex, plan: "plus", windows: [
+            ProviderUsage(provider: .codex, plan: Plan(name: "Plus", price: "$20/mo"), windows: [
                 UsageWindow(id: "a", label: "5-hour", remainingPercent: 72, resetsAt: now + 2.4 * hour),
                 UsageWindow(id: "b", label: "Weekly", remainingPercent: 45, resetsAt: now + 3.2 * day),
             ], resetsLeft: 2, resets: [
                 BankedReset(label: "Full reset", expiresAt: now + 6.5 * day),
                 BankedReset(label: "Full reset", expiresAt: now + 20.1 * day),
             ]),
-            ProviderUsage(provider: .claude, plan: "pro", windows: [
+            ProviderUsage(provider: .claude, plan: Plan(name: "Pro", price: "$20/mo"), windows: [
                 UsageWindow(id: "a", label: "5-hour", remainingPercent: 24, resetsAt: now + 0.7 * hour),
                 UsageWindow(id: "b", label: "Weekly", remainingPercent: 61, resetsAt: now + 4.6 * day),
             ]),
-            ProviderUsage(provider: .gemini, plan: "Antigravity", windows: [
+            ProviderUsage(provider: .gemini, plan: Plan(name: "Google AI Pro", price: "$19.99/mo"), windows: [
                 UsageWindow(id: "a", group: "Gemini models", label: "5-hour", remainingPercent: 8, resetsAt: now + 1.3 * hour),
                 UsageWindow(id: "b", group: "Gemini models", label: "Weekly", remainingPercent: 90, resetsAt: now + 5.9 * day),
                 UsageWindow(id: "c", group: "Claude and GPT models", label: "5-hour", remainingPercent: 83, resetsAt: now + 3.6 * hour),
