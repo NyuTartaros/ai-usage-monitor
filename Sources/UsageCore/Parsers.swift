@@ -112,7 +112,8 @@ public enum AntigravityParser {
     public static func plan(_ data: Data) -> Plan? {
         let result = (try? object(data))?["result"] as? JSON
         let details = (result?["_meta"] as? JSON)?["antigravity"] as? JSON
-        return PlanCatalog.antigravity((details?["tier"] as? JSON)?["name"] as? String)
+        let tier = details?["tier"] as? JSON
+        return PlanCatalog.antigravity(id: tier?["id"] as? String, name: tier?["name"] as? String)
     }
 
     /// Parses the output of `agy usage --json`.

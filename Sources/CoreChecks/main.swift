@@ -67,8 +67,8 @@ func claudePlan(_ subscription: String, account: String?) throws -> Plan? {
     let reply = #"{"response":{"response":{"subscription_type":"\#(subscription)","rate_limits":{"five_hour":{"utilization":1}}}}}"#
     return try ClaudeParser.parse(Data(reply.utf8), account: account.map { Data($0.utf8) }).plan
 }
-func geminiPlan(_ name: String) -> Plan? {
-    AntigravityParser.plan(Data(#"{"id":2,"result":{"_meta":{"antigravity":{"tier":{"name":"\#(name)"}}}}}"#.utf8))
+func geminiPlan(_ name: String, id: String = "") -> Plan? {
+    AntigravityParser.plan(Data(#"{"id":2,"result":{"_meta":{"antigravity":{"tier":{"name":"\#(name)","id":"\#(id)"}}}}}"#.utf8))
 }
 check(try ["go", "plus", "prolite", "pro", "promax"].map { try codexPlan($0)?.price } == ["$8/mo", "$20/mo", "$100/mo", "$200/mo", "$500/mo"], "plan: codex prices")
 check(try codexPlan("business") == Plan(name: "Business") && codexPlan("unknown") == nil, "plan: no price for other codex plans")
@@ -77,6 +77,9 @@ check(try claudePlan("max", account: #"{"planTier":"max_20x"}"#) == Plan(name: "
 check(try claudePlan("max", account: nil)?.price == "$100 or $200/mo" && claudePlan("max", account: "not json")?.name == "Max", "plan: claude max of unknown size")
 check(try claudePlan("pro", account: "{}")?.price == "$20/mo" && claudePlan("team", account: nil) == Plan(name: "Team"), "plan: claude pro and team")
 check(geminiPlan("Google AI Pro")?.price == "$19.99/mo" && geminiPlan("Google AI Ultra")?.price == "From $99.99/mo", "plan: gemini prices")
+check(geminiPlan("Google AI Ultra", id: "g1-ultra-lite-tier") == Plan(name: "Google AI Ultra 5x", price: "$99.99/mo"), "plan: gemini ultra 5x")
+check(geminiPlan("Google AI Ultra", id: "g1-ultra-tier") == Plan(name: "Google AI Ultra 20x", price: "$200/mo"), "plan: gemini ultra 20x")
+check(geminiPlan("Google AI Ultra", id: "new-tier")?.price == "From $99.99/mo", "plan: gemini ultra of unknown size")
 check(geminiPlan("Team Standard") == Plan(name: "Team Standard") && geminiPlan("") == nil, "plan: other gemini plans")
 check(AntigravityParser.plan(Data(#"{"id":2,"error":{"message":"x"}}"#.utf8)) == nil && gemini.plan == nil, "plan: gemini plan missing")
 

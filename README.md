@@ -39,7 +39,7 @@ These are account queries, like typing `/usage` or `/status`. No prompt is sent 
 Good to know:
 
 - The CLIs report the plan but not its price. Prices are US list prices for monthly billing, read from each vendor's pricing page on 2026-12-21. Taxes, discounts, yearly billing and other countries can differ. They are in [Plans.swift](Sources/UsageCore/Plans.swift).
-- Google AI Ultra comes in two sizes and Antigravity does not say which one you have, so the panel shows the starting price. Plans without a known price show only their name.
+- Google AI Ultra comes in two sizes with the same name. The app tells them apart by the tier id Antigravity reports. Plans without a known price show only their name.
 - To get the plan name, the app opens an empty Antigravity session every 6 hours in a temporary folder, sends nothing, and deletes the folder.
 - Percentages are rounded the same way as in each CLI.
 - "No resets left" means zero. When a CLI does not report resets, the panel says so. Claude Code is one of these, so the panel links to claude.ai.

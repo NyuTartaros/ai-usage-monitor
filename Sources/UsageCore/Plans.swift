@@ -41,8 +41,15 @@ enum PlanCatalog {
         }
     }
 
-    /// https://one.google.com/about/google-ai-plans. Antigravity does not say which size of Ultra it is.
-    static func antigravity(_ name: String?) -> Plan? {
+    /// https://antigravity.google/pricing and, for the larger Ultra,
+    /// https://blog.google/products-and-platforms/products/google-one/google-ai-subscriptions.
+    /// Both sizes of Ultra can have the same name. Only the id tells them apart.
+    static func antigravity(id: String?, name: String?) -> Plan? {
+        switch id {
+        case "g1-ultra-lite-tier": return Plan(name: "Google AI Ultra 5x", price: "$99.99/mo")
+        case "g1-ultra-tier": return Plan(name: "Google AI Ultra 20x", price: "$200/mo")
+        default: break
+        }
         switch name {
         case "Google AI Pro": return Plan(name: "Google AI Pro", price: "$19.99/mo")
         case "Google AI Ultra": return Plan(name: "Google AI Ultra", price: "From $99.99/mo")
