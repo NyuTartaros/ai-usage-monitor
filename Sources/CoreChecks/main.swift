@@ -61,6 +61,14 @@ check(throwsService { _ = try AntigravityParser.parse(Data(#"{"status":"ERROR","
 
 // Formatting
 check(UsageFormat.percent(76.93) == "77%" && UsageFormat.percent(89.72) == "90%" && UsageFormat.percent(76.4) == "76%", "percent rounds to nearest")
+func shownByGemini(_ fraction: String) throws -> String {
+    let reply = #"{"command":{"data":{"groups":[{"name":"Gemini Models","buckets":[{"id":"x","window":"5h","remaining_fraction":\#(fraction)}]}]}}}"#
+    return UsageFormat.percent(try AntigravityParser.parse(Data(reply.utf8)).windows[0].remainingPercent)
+}
+// These fractions have no binary rounding error, so they land exactly on half a point.
+check(try ["0.125", "0.375", "0.625", "0.875"].map(shownByGemini) == ["13%", "38%", "63%", "88%"], "percent: exact halves round up")
+check(try ["0.12499", "0.12501"].map(shownByGemini) == ["12%", "13%"], "percent: just below and above a half")
+check(try ["0.004", "0.005", "0.995", "1"].map(shownByGemini) == ["0%", "1%", "100%", "100%"], "percent: ends of the range")
 check(UsageFormat.resetsLeft(gemini) == "2 resets left" && UsageFormat.resetsLeft(claude) == "Resets left", "resets: count or unknown")
 check(UsageFormat.timeLeft(until: now + 5 * 86400 + 3 * 3600 + 59, now: now) == "5d 3h", "time left: days")
 check(UsageFormat.timeLeft(until: now + 3660, now: now) == "1h 1m", "time left: hours")
