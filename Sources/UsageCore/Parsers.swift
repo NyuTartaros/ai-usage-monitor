@@ -146,3 +146,56 @@ public enum AntigravityParser {
         return ProviderUsage(provider: .gemini, plan: nil, windows: windows, resetsLeft: resets.count, resets: resets, fetchedAt: now)
     }
 }
+
+public enum GrokParser {
+    /// Parses the output of `grok usage --json`.
+    public static func parse(_ data: Data, now: Date = Date()) throws -> ProviderUsage {
+        let reply = try object(data)
+        // Other states have no limit to show, such as an API key or a plan managed by a team.
+        guard reply["status"] as? String == "ok", let used = number(reply["usedPercent"]) else {
+            throw UsageError.service("Grok returned no plan limit. Run `grok usage` in Terminal to see why.")
+        }
+        if let failure = reply["partialFailure"], !(failure is NSNull) {
+            throw UsageError.service("Grok could not load all usage data. Will retry automatically.")
+        }
+        let period = reply["period"] as? String ?? "limit"
+        let window = UsageWindow(
+            id: period, label: period.prefix(1).uppercased() + period.dropFirst(), remainingPercent: 100 - used, resetsAt: isoDate(reply["resetsAt"])
+        )
+        return ProviderUsage(provider: .grok, plan: PlanCatalog.grok(reply["plan"] as? String), windows: [window], fetchedAt: now)
+    }
+}
+
+public enum CursorParser {
+    /// Reads the `/usage` screen of the Cursor CLI, which has no other way to show it. `screen` can hold terminal codes.
+    public static func parse(_ screen: String, now: Date = Date()) throws -> ProviderUsage {
+        let text = TerminalText.plain(screen)
+        guard let start = text.range(of: "Usage • ", options: .backwards) else {
+            throw UsageError.unexpectedResponse("no usage screen from Cursor")
+        }
+        let lines = text[start.upperBound...].split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        let title = lines[0].components(separatedBy: "Resets ")
+        let plan = title[0].components(separatedBy: "Current period")[0].trimmingCharacters(in: .whitespaces)
+        let reset = title.count > 1 ? day(title[1].trimmingCharacters(in: .whitespaces), now: now) : nil
+
+        var windows: [UsageWindow] = []
+        for label in ["Included", "Auto", "API"] {
+            let row = "^\\s*\(label)\\s+([0-9]+)% used"
+            guard let line = lines.first(where: { $0.range(of: row, options: .regularExpression) != nil }),
+                  let used = line.range(of: "[0-9]+(?=% used)", options: .regularExpression).flatMap({ Double(line[$0]) }) else { continue }
+            windows.append(UsageWindow(id: label, group: "Monthly", label: label, remainingPercent: 100 - used, resetsAt: reset, resetsOnDay: true))
+        }
+        guard windows.count == 3 else { throw UsageError.service("Cursor shows no usage percentages for this plan") }
+        return ProviderUsage(provider: .cursor, plan: PlanCatalog.cursor(plan), windows: windows, fetchedAt: now)
+    }
+
+    /// "Dec 31" has no year, so take the one that is not long past.
+    private static func day(_ text: String, now: Date) -> Date? {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = UsageFormat.utc.timeZone
+        formatter.dateFormat = "MMM d yyyy"
+        let year = UsageFormat.utc.component(.year, from: now)
+        return [year, year + 1].compactMap { formatter.date(from: "\(text) \($0)") }.first { $0 > now.addingTimeInterval(-7 * 86400) }
+    }
+}

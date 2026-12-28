@@ -1,15 +1,20 @@
 import Foundation
 
 public enum ProviderID: String, CaseIterable, Codable, Sendable {
-    case codex, claude, gemini
+    case codex, claude, gemini, grok, cursor
 
     public var displayName: String {
         switch self {
         case .codex: return "Codex"
         case .claude: return "Claude"
         case .gemini: return "Gemini"
+        case .grok: return "Grok"
+        case .cursor: return "Cursor"
         }
     }
+
+    /// Left out of the panel when its CLI is not installed.
+    public var isOptional: Bool { self == .grok || self == .cursor }
 }
 
 /// One quota window, such as a 5-hour or weekly limit.
@@ -22,13 +27,16 @@ public struct UsageWindow: Codable, Equatable, Identifiable, Sendable {
     public let remainingPercent: Double
     /// nil when the service reports no reset time, for example before the window is first used.
     public let resetsAt: Date?
+    /// True when the CLI gives only the day. `resetsAt` is then the start of that day in UTC.
+    public let resetsOnDay: Bool
 
-    public init(id: String, group: String? = nil, label: String, remainingPercent: Double, resetsAt: Date?) {
+    public init(id: String, group: String? = nil, label: String, remainingPercent: Double, resetsAt: Date?, resetsOnDay: Bool = false) {
         self.id = id
         self.group = group
         self.label = label
         self.remainingPercent = min(100, max(0, remainingPercent))
         self.resetsAt = resetsAt
+        self.resetsOnDay = resetsOnDay
     }
 
     public var fullLabel: String { group.map { "\($0), \(label)" } ?? label }

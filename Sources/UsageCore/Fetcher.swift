@@ -30,6 +30,13 @@ public enum UsageFetcher {
         case .gemini:
             candidates = tools.candidates("agy")
             missing = "Antigravity CLI (agy) not found. Install it and sign in."
+        case .grok:
+            candidates = tools.candidates("grok", alsoAt: [NSHomeDirectory() + "/.grok/bin/grok"])
+            missing = "Grok CLI not found. Install it and sign in."
+        case .cursor:
+            // After Cursor's switch to the Grok CLI, `cursor-agent` can start Grok. Only the real one has the usage screen.
+            candidates = tools.candidates("cursor-agent").filter { $0.resolvingSymlinksInPath().path.contains("/cursor-agent/versions/") }
+            missing = "Cursor CLI (cursor-agent) not found. Install it and sign in."
         }
         guard !candidates.isEmpty else { throw UsageError.notInstalled(missing) }
 
@@ -41,6 +48,8 @@ public enum UsageFetcher {
                 case .codex: return try codex(executable, tools.environment)
                 case .claude: return try claude(executable, tools.environment)
                 case .gemini: return try antigravity(executable, tools.environment)
+                case .grok: return try grok(executable, tools.environment)
+                case .cursor: return try cursor(executable, tools.environment)
                 }
             } catch { firstError = firstError ?? error }
         }
@@ -52,7 +61,7 @@ public enum UsageFetcher {
     }
 
     private static func codex(_ executable: URL, _ environment: [String: String]) throws -> ProviderUsage {
-        let hello = #"{"id":1,"method":"initialize","params":{"clientInfo":{"name":"ai_usage_monitor","title":"AI Usage Monitor","version":"1.2.1"}}}"#
+        let hello = #"{"id":1,"method":"initialize","params":{"clientInfo":{"name":"ai_usage_monitor","title":"AI Usage Monitor","version":"1.3.0"}}}"#
         let output = try CommandRunner.run(executable, ["app-server"], environment: environment, input: [hello]) { line, send in
             switch field(line, "id") as? Int {
             case 1:
@@ -113,6 +122,50 @@ public enum UsageFetcher {
         }
         if let plan = output.flatMap({ AntigravityParser.plan($0.data) }) { savedPlan = (plan, Date()) }
         return savedPlan?.plan
+    }
+
+    private static func grok(_ executable: URL, _ environment: [String: String]) throws -> ProviderUsage {
+        let output = try CommandRunner.run(executable, ["usage", "--json"], environment: environment)
+        if output.data.isEmpty, output.stderr.contains("grok login") {
+            throw UsageError.service("Not signed in. Run `grok login` in Terminal.")
+        }
+        return try GrokParser.parse(nonEmpty(output))
+    }
+
+    /// Cursor shows usage only on its `/usage` screen, so that screen is opened in a hidden terminal and read.
+    private static func cursor(_ executable: URL, _ environment: [String: String]) throws -> ProviderUsage {
+        // A temporary settings folder keeps the user's own settings and chats out of it. The "static" channel stops the
+        // CLI from updating itself or switching to the Grok CLI, which it otherwise does whenever its screen opens.
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("AIUsageMonitor-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let settings = #"{"version":1,"permissions":{"allow":[],"deny":[]},"editor":{"vimMode":false},"channel":"static"}"#
+        try Data(settings.utf8).write(to: folder.appendingPathComponent("cli-config.json"))
+        try Data(#"{"schema":1,"optedOutAt":"2026-01-01T00:00:00.000Z"}"#.utf8).write(to: folder.appendingPathComponent("grok-switch-opt-out.json"))
+        var environment = environment
+        environment["CURSOR_CONFIG_DIR"] = folder.path
+
+        let status = try CommandRunner.run(executable, ["status"], environment: environment, timeout: 20)
+        if String(decoding: status.data, as: UTF8.self).contains("Not logged in") {
+            throw UsageError.service("Not signed in. Run `cursor-agent login` in Terminal.")
+        }
+
+        // Ask mode is read-only, and the only folder it is given is this app's own empty one.
+        let session = try TerminalSession(executable, ["--trust", "--mode", "ask"], environment: environment, directory: CommandRunner.workingDirectory())
+        defer { session.close() }
+        guard session.wait(20, quiet: 0.8, until: { $0.contains("→ ") }) else { throw UsageError.timedOut }
+        session.clear()
+        session.type("/usage")
+        // Return is pressed only once the CLI offers its own usage command. Otherwise the text would go to a model.
+        guard session.wait(6, until: { $0.contains("→ /usage  ") && $0.contains("Show plan and on-demand usage") }) else {
+            throw UsageError.unexpectedResponse("this Cursor CLI has no /usage command")
+        }
+        session.clear()
+        session.type("\r")
+        let failures = ["Failed to load usage data", "Not logged in", "not available"]
+        guard session.wait(15, until: { text in text.contains("Esc to close") || failures.contains { text.contains($0) } }) else { throw UsageError.timedOut }
+        if !session.text.contains("Esc to close") { throw UsageError.service("Cursor could not load usage data. Will retry automatically.") }
+        return try CursorParser.parse(session.text)
     }
 
     private static func nonEmpty(_ output: CommandRunner.Output) throws -> Data {

@@ -35,6 +35,36 @@ public enum UsageFormat {
         return "\(s)s"
     }
 
+    /// When a limit resets, such as "Today, 5:30 PM", or only the day when that is all the CLI gives.
+    public static func resetMoment(_ window: UsageWindow, now: Date = Date()) -> String? {
+        guard let reset = window.resetsAt else { return nil }
+        guard window.resetsOnDay else { return moment(reset, now: now) }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = utc.timeZone
+        formatter.dateFormat = "EEE, MMM d"
+        return formatter.string(from: reset)
+    }
+
+    /// Such as "Resets in 5d 3h".
+    public static func countdown(_ window: UsageWindow, now: Date = Date()) -> String {
+        guard let reset = window.resetsAt else { return window.remainingPercent == 100 ? "Not used yet" : "No reset time" }
+        guard window.resetsOnDay else { return timeLeft(until: reset, now: now).map { "Resets in \($0)" } ?? "Resetting…" }
+        let days = utc.dateComponents([.day], from: utc.startOfDay(for: now), to: reset).day ?? 0
+        switch days {
+        case ..<0: return "Resetting…"
+        case 0: return "Resets today"
+        case 1: return "Resets in 1 day"
+        default: return "Resets in \(days) days"
+        }
+    }
+
+    static let utc: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        return calendar
+    }()
+
     public static func windowLabel(minutes: Int?) -> String {
         guard let minutes, minutes > 0 else { return "Limit" }
         if minutes == 10080 { return "Weekly" }

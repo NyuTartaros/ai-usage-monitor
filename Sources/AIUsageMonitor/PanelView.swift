@@ -36,7 +36,7 @@ struct PanelView: View {
     private var sections: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             VStack(alignment: .leading, spacing: 0) {
-                ForEach(ProviderID.allCases, id: \.self) { provider in
+                ForEach(store.shownProviders, id: \.self) { provider in
                     Rectangle().fill(Palette.line).frame(height: 1)
                     ProviderSection(provider: provider, entry: store.entries[provider] ?? .init(), now: context.date)
                 }
@@ -124,7 +124,8 @@ private struct ProviderSection: View {
                 ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
                     BlockView(title: block.title, windows: block.windows, now: now).padding(.top, index == 0 ? 0 : 18)
                 }
-                ResetsView(usage: usage, now: now).padding(.top, 14)
+                // Nothing in the Grok and Cursor replies is about resets to spend, so they get no line for it.
+                if usage.resetsLeft != nil || !provider.isOptional { ResetsView(usage: usage, now: now).padding(.top, 14) }
             } else if entry.error == nil {
                 Text("Loading…").font(.system(size: 12)).foregroundStyle(Palette.quiet)
             }
@@ -158,10 +159,10 @@ private struct BlockView: View {
             if let title {
                 Text(title).font(.system(size: 11, weight: .semibold)).foregroundStyle(Palette.heading)
             }
-            // Two to a row. A limit without a neighbor takes the full width.
+            // Two to a row. With an odd number, the first one takes the full width.
             VStack(spacing: 14) {
-                ForEach(Array(stride(from: 0, to: windows.count, by: 2)), id: \.self) { start in
-                    let row = windows[start..<min(start + 2, windows.count)]
+                ForEach(Array(stride(from: -(windows.count % 2), to: windows.count, by: 2)), id: \.self) { start in
+                    let row = windows[max(0, start)..<min(start + 2, windows.count)]
                     HStack(alignment: .top, spacing: 24) {
                         ForEach(row) { WindowCell(window: $0, wide: row.count == 1, now: now) }
                     }
@@ -189,20 +190,15 @@ private struct WindowCell: View {
             HealthBar(remaining: window.remainingPercent).padding(.top, 4).padding(.bottom, 7)
             let layout = wide ? AnyLayout(HStackLayout(alignment: .firstTextBaseline)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
             layout {
-                Text(countdown).font(.system(size: 12)).monospacedDigit().foregroundStyle(Palette.text)
+                Text(UsageFormat.countdown(window, now: now)).font(.system(size: 12)).monospacedDigit().foregroundStyle(Palette.text)
                 if wide { Spacer() }
-                Text(window.resetsAt.map { UsageFormat.moment($0, now: now) } ?? "No reset scheduled")
+                Text(UsageFormat.resetMoment(window, now: now) ?? "No reset scheduled")
                     .font(.system(size: 11)).foregroundStyle(Palette.quiet)
             }
             .lineLimit(1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
-    }
-
-    private var countdown: String {
-        guard let reset = window.resetsAt else { return window.remainingPercent == 100 ? "Not used yet" : "No reset time" }
-        return UsageFormat.timeLeft(until: reset, now: now).map { "Resets in \($0)" } ?? "Resetting…"
     }
 }
 

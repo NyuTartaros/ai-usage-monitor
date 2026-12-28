@@ -104,7 +104,7 @@ enum CommandRunner {
     }
 
     /// An empty folder of our own, so no tool picks up project settings or asks for access to the user's files.
-    private static func workingDirectory() throws -> URL {
+    static func workingDirectory() throws -> URL {
         let url = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("AIUsageMonitor/empty", isDirectory: true)
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)

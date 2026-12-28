@@ -9,6 +9,7 @@ final class UsageStore: ObservableObject {
         var usage: ProviderUsage?
         var error: String?
         var loading = false
+        var notInstalled = false
         var lastAttempt: Date?
     }
 
@@ -20,8 +21,18 @@ final class UsageStore: ObservableObject {
     }
 
     /// Claude rate-limits its usage endpoint, so background checks stay well apart.
-    private let backgroundInterval: TimeInterval = 300
+    /// Reading Cursor starts its whole interface and its limits are monthly, so it is checked less often.
+    private func backgroundInterval(_ provider: ProviderID) -> TimeInterval { provider == .cursor ? 1800 : 300 }
     private var timer: Timer?
+
+    /// Grok and Cursor appear once their CLI is known to be there.
+    var shownProviders: [ProviderID] {
+        ProviderID.allCases.filter { provider in
+            guard provider.isOptional else { return true }
+            guard let entry = entries[provider] else { return false }
+            return entry.usage != nil || (entry.error != nil && !entry.notInstalled)
+        }
+    }
 
     var isLoading: Bool { entries.values.contains(where: \.loading) }
 
@@ -62,7 +73,7 @@ final class UsageStore: ObservableObject {
                 guard let reset = window.resetsAt, let fetched = usage?.fetchedAt else { return false }
                 return reset <= now && fetched < reset
             } ?? false
-            refresh(provider, olderThan: justReset ? 60 : backgroundInterval)
+            refresh(provider, olderThan: justReset ? 60 : backgroundInterval(provider))
         }
     }
 
@@ -78,8 +89,10 @@ final class UsageStore: ObservableObject {
             do {
                 entry.usage = try await UsageFetcher.fetch(provider)
                 entry.error = nil
+                entry.notInstalled = false
             } catch {
                 entry.error = error.localizedDescription // The last good numbers stay on screen, with their time.
+                if case UsageError.notInstalled = error { entry.notInstalled = true } else { entry.notInstalled = false }
             }
             entry.loading = false
             entries[provider] = entry

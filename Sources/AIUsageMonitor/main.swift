@@ -14,14 +14,16 @@ if CommandLine.arguments.contains("--print") {
                 let usage = try await UsageFetcher.fetch(provider)
                 print([provider.displayName, usage.plan?.name, usage.plan?.price].compactMap { $0 }.joined(separator: "  "))
                 for window in usage.windows {
-                    let reset = window.resetsAt.map { "resets \(UsageFormat.moment($0)) (\(UsageFormat.timeLeft(until: $0) ?? "now"))" } ?? "no reset time yet"
+                    let reset = [UsageFormat.countdown(window), UsageFormat.resetMoment(window)].compactMap { $0 }.joined(separator: ", ")
                     print("  \(window.fullLabel)  \(UsageFormat.percent(window.remainingPercent)) left  \(reset)")
                 }
-                print("  \(UsageFormat.resetsLeft(usage))\(usage.resetsLeft == nil ? ": not reported by the CLI" : "")")
+                if usage.resetsLeft != nil || !provider.isOptional { print("  \(UsageFormat.resetsLeft(usage))\(usage.resetsLeft == nil ? ": not reported by the CLI" : "")") }
                 for reset in usage.resets {
                     let expiry = reset.expiresAt.map { "expires \(UsageFormat.moment($0)) (\(UsageFormat.timeLeft(until: $0) ?? "now"))" } ?? "no expiry given"
                     print("    \(reset.label): \(expiry)")
                 }
+            } catch UsageError.notInstalled where provider.isOptional {
+                continue
             } catch {
                 failed = true
                 print("\(provider.displayName)  error: \(error.localizedDescription)")

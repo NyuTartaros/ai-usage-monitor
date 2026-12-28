@@ -59,6 +59,26 @@ check(gemini.resetsLeft == 2 && gemini.resets.allSatisfy { $0.expiresAt != nil }
 check(claude.resetsLeft == nil, "claude: resets are unknown, not zero")
 check(throwsService { _ = try AntigravityParser.parse(Data(#"{"status":"ERROR","error":"login"}"#.utf8)) }, "gemini: error reply")
 
+// Grok
+let grok = try GrokParser.parse(Data(#"{"status":"ok","plan":"Super","period":"weekly","usedPercent":31.6,"resetsAt":"2026-01-06T12:00:00Z","partialFailure":null}"#.utf8), now: now)
+check(grok.windows.map(\.label) == ["Weekly"] && UsageFormat.percent(grok.windows[0].remainingPercent) == "68%" && grok.windows[0].resetsAt != nil, "grok: limit and reset")
+check(grok.plan == Plan(name: "Super", price: "$100/mo"), "grok: plan")
+check(throwsService { _ = try GrokParser.parse(Data(#"{"status":"modelEndpoint"}"#.utf8)) }, "grok: no plan limit")
+check(throwsService { _ = try GrokParser.parse(Data(#"{"status":"ok","usedPercent":0,"partialFailure":"spend"}"#.utf8)) }, "grok: partial data is not shown")
+
+// Cursor
+func cursorScreen(_ title: String) -> String {
+    "Loading usage data...\r\n\u{1B}[2K\u{1B}[1mUsage\u{1B}[22m • \(title)\r\n Category\u{1B}[8CCurrent\r\n Included\u{1B}[8C\u{1B}[36m43% used   ███░\u{1B}[39m\r\n   Auto          26% used   █░\r\n   API           81% used   █░\r\n On-Demand       Disabled\r\n Esc to close"
+}
+let cursor = try CursorParser.parse(cursorScreen("Pro\u{1B}[40CResets Jan 9"), now: now)
+check(cursor.windows.map(\.label) == ["Included", "Auto", "API"] && cursor.windows.map(\.remainingPercent) == [57, 74, 19], "cursor: used becomes remaining")
+check(cursor.plan == Plan(name: "Pro", price: "$20/mo"), "cursor: plan")
+check(UsageFormat.resetMoment(cursor.windows[0], now: now) == "Fri, Jan 9" && UsageFormat.countdown(cursor.windows[0], now: now) == "Resets in 8 days", "cursor: reset day")
+let december = Date(timeIntervalSince1970: 1_798_329_600) // 2026-12-27
+check(try CursorParser.parse(cursorScreen("Pro+   Resets Jan 9"), now: december).windows[0].resetsAt == Date(timeIntervalSince1970: 1_799_452_800), "cursor: reset in the next year")
+check(try CursorParser.parse(cursorScreen("Ultra   Current period"), now: now).plan?.name == "Ultra", "cursor: no reset day")
+check(throwsService { _ = try CursorParser.parse("Usage • Enterprise   Resets Jan 9\n Current cycle   $12") }, "cursor: plan without percentages")
+
 // Plans
 func codexPlan(_ code: String) throws -> Plan? {
     try CodexParser.parse(Data(#"{"result":{"rateLimits":{"planType":"\#(code)","primary":{"usedPercent":1}}}}"#.utf8)).plan
