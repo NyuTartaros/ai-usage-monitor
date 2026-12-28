@@ -30,9 +30,6 @@ public enum UsageFetcher {
         case .gemini:
             candidates = tools.candidates("agy")
             missing = "Antigravity CLI (agy) not found. Install it and sign in."
-        case .grok:
-            candidates = tools.candidates("grok", alsoAt: [NSHomeDirectory() + "/.grok/bin/grok"])
-            missing = "Grok CLI not found. Install it and sign in."
         case .cursor:
             // After Cursor's switch to the Grok CLI, `cursor-agent` can start Grok. Only the real one has the usage screen.
             candidates = tools.candidates("cursor-agent").filter { $0.resolvingSymlinksInPath().path.contains("/cursor-agent/versions/") }
@@ -48,7 +45,6 @@ public enum UsageFetcher {
                 case .codex: return try codex(executable, tools.environment)
                 case .claude: return try claude(executable, tools.environment)
                 case .gemini: return try antigravity(executable, tools.environment)
-                case .grok: return try grok(executable, tools.environment)
                 case .cursor: return try cursor(executable, tools.environment)
                 }
             } catch { firstError = firstError ?? error }
@@ -61,7 +57,7 @@ public enum UsageFetcher {
     }
 
     private static func codex(_ executable: URL, _ environment: [String: String]) throws -> ProviderUsage {
-        let hello = #"{"id":1,"method":"initialize","params":{"clientInfo":{"name":"ai_usage_monitor","title":"AI Usage Monitor","version":"1.3.0"}}}"#
+        let hello = #"{"id":1,"method":"initialize","params":{"clientInfo":{"name":"ai_usage_monitor","title":"AI Usage Monitor","version":"1.3.1"}}}"#
         let output = try CommandRunner.run(executable, ["app-server"], environment: environment, input: [hello]) { line, send in
             switch field(line, "id") as? Int {
             case 1:
@@ -122,14 +118,6 @@ public enum UsageFetcher {
         }
         if let plan = output.flatMap({ AntigravityParser.plan($0.data) }) { savedPlan = (plan, Date()) }
         return savedPlan?.plan
-    }
-
-    private static func grok(_ executable: URL, _ environment: [String: String]) throws -> ProviderUsage {
-        let output = try CommandRunner.run(executable, ["usage", "--json"], environment: environment)
-        if output.data.isEmpty, output.stderr.contains("grok login") {
-            throw UsageError.service("Not signed in. Run `grok login` in Terminal.")
-        }
-        return try GrokParser.parse(nonEmpty(output))
     }
 
     /// Cursor shows usage only on its `/usage` screen, so that screen is opened in a hidden terminal and read.

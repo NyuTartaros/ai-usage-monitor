@@ -1,20 +1,19 @@
 import Foundation
 
 public enum ProviderID: String, CaseIterable, Codable, Sendable {
-    case codex, claude, gemini, grok, cursor
+    case codex, claude, gemini, cursor
 
     public var displayName: String {
         switch self {
         case .codex: return "Codex"
         case .claude: return "Claude"
         case .gemini: return "Gemini"
-        case .grok: return "Grok"
         case .cursor: return "Cursor"
         }
     }
 
     /// Left out of the panel when its CLI is not installed.
-    public var isOptional: Bool { self == .grok || self == .cursor }
+    public var isOptional: Bool { self == .cursor }
 }
 
 /// One quota window, such as a 5-hour or weekly limit.

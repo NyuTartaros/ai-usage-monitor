@@ -1,6 +1,6 @@
 # AI Usage Monitor
 
-A macOS menu bar app that shows how much of your Codex, Claude, Gemini (Antigravity), Grok and Cursor limits is left, including the Claude and GPT models in Antigravity. Click the gauge icon to see each plan and its monthly price and, for each limit:
+A macOS menu bar app that shows how much of your Codex, Claude, Gemini (Antigravity) and Cursor limits is left, including the Claude and GPT models in Antigravity. Click the gauge icon to see each plan and its monthly price and, for each limit:
 
 - a health bar with the percentage left
 - when it resets, and how long until then
@@ -33,10 +33,9 @@ The app asks the official command line tools, so each one must be installed and 
 | Codex | ChatGPT desktop app or [Codex CLI](https://developers.openai.com/codex/cli) | `codex app-server`, method `account/rateLimits/read` |
 | Claude | [Claude Code](https://code.claude.com/docs/en/setup), signed in with a subscription | `claude -p`, control request `get_usage`, and `claude auth status --json` for the plan |
 | Gemini | [Antigravity CLI](https://antigravity.google/docs/cli/reference/) with `agy usage` | `agy usage --json`, and `agy acp` for the plan name |
-| Grok | [Grok CLI](https://x.ai/cli), after `grok login` | `grok usage --json` |
 | Cursor | [Cursor CLI](https://cursor.com/cli), after `cursor-agent login` | the `/usage` screen of `cursor-agent` |
 
-Grok and Cursor only appear when their CLI is installed.
+Cursor only appears when its CLI is installed.
 
 These are account queries, like typing `/usage` or `/status`. No prompt is sent to a model, so checking does not use up your limits. The app checks every 5 minutes (Cursor every 30), and when you open the panel.
 
@@ -47,7 +46,6 @@ Good to know:
 - To get the plan name, the app opens an empty Antigravity session every 6 hours in a temporary folder, sends nothing, and deletes the folder.
 - The Cursor CLI shows usage only on its interactive screen, so the app opens that screen in a hidden terminal and reads it. A Cursor update could break this. Cursor gives the reset day but no time. If your `cursor-agent` command has switched to the Grok CLI, there is no Cursor section.
 - Opening the Cursor CLI yourself can update it or switch it to the Grok CLI. The app turns both off for its own checks.
-- Reading Grok follows the reply format of `grok usage --json` and has not been tested with a signed-in account yet.
 - Percentages are rounded the same way as in each CLI.
 - "No resets left" means zero. When a CLI does not report resets, the panel says so. Claude Code is one of these, so the panel links to claude.ai.
 - If a check fails, the last numbers stay visible with a warning and the time they were read.

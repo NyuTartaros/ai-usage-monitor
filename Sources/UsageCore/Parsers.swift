@@ -147,25 +147,6 @@ public enum AntigravityParser {
     }
 }
 
-public enum GrokParser {
-    /// Parses the output of `grok usage --json`.
-    public static func parse(_ data: Data, now: Date = Date()) throws -> ProviderUsage {
-        let reply = try object(data)
-        // Other states have no limit to show, such as an API key or a plan managed by a team.
-        guard reply["status"] as? String == "ok", let used = number(reply["usedPercent"]) else {
-            throw UsageError.service("Grok returned no plan limit. Run `grok usage` in Terminal to see why.")
-        }
-        if let failure = reply["partialFailure"], !(failure is NSNull) {
-            throw UsageError.service("Grok could not load all usage data. Will retry automatically.")
-        }
-        let period = reply["period"] as? String ?? "limit"
-        let window = UsageWindow(
-            id: period, label: period.prefix(1).uppercased() + period.dropFirst(), remainingPercent: 100 - used, resetsAt: isoDate(reply["resetsAt"])
-        )
-        return ProviderUsage(provider: .grok, plan: PlanCatalog.grok(reply["plan"] as? String), windows: [window], fetchedAt: now)
-    }
-}
-
 public enum CursorParser {
     /// Reads the `/usage` screen of the Cursor CLI, which has no other way to show it. `screen` can hold terminal codes.
     public static func parse(_ screen: String, now: Date = Date()) throws -> ProviderUsage {

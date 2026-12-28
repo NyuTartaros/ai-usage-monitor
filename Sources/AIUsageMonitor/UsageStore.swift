@@ -25,7 +25,7 @@ final class UsageStore: ObservableObject {
     private func backgroundInterval(_ provider: ProviderID) -> TimeInterval { provider == .cursor ? 1800 : 300 }
     private var timer: Timer?
 
-    /// Grok and Cursor appear once their CLI is known to be there.
+    /// Cursor appears once its CLI is known to be there.
     var shownProviders: [ProviderID] {
         ProviderID.allCases.filter { provider in
             guard provider.isOptional else { return true }

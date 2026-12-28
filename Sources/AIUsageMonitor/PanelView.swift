@@ -124,7 +124,7 @@ private struct ProviderSection: View {
                 ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
                     BlockView(title: block.title, windows: block.windows, now: now).padding(.top, index == 0 ? 0 : 18)
                 }
-                // Nothing in the Grok and Cursor replies is about resets to spend, so they get no line for it.
+                // Nothing on Cursor's usage screen is about resets to spend, so it gets no line for them.
                 if usage.resetsLeft != nil || !provider.isOptional { ResetsView(usage: usage, now: now).padding(.top, 14) }
             } else if entry.error == nil {
                 Text("Loading…").font(.system(size: 12)).foregroundStyle(Palette.quiet)

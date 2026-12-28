@@ -59,13 +59,6 @@ check(gemini.resetsLeft == 2 && gemini.resets.allSatisfy { $0.expiresAt != nil }
 check(claude.resetsLeft == nil, "claude: resets are unknown, not zero")
 check(throwsService { _ = try AntigravityParser.parse(Data(#"{"status":"ERROR","error":"login"}"#.utf8)) }, "gemini: error reply")
 
-// Grok
-let grok = try GrokParser.parse(Data(#"{"status":"ok","plan":"Super","period":"weekly","usedPercent":31.6,"resetsAt":"2026-01-06T12:00:00Z","partialFailure":null}"#.utf8), now: now)
-check(grok.windows.map(\.label) == ["Weekly"] && UsageFormat.percent(grok.windows[0].remainingPercent) == "68%" && grok.windows[0].resetsAt != nil, "grok: limit and reset")
-check(grok.plan == Plan(name: "Super", price: "$100/mo"), "grok: plan")
-check(throwsService { _ = try GrokParser.parse(Data(#"{"status":"modelEndpoint"}"#.utf8)) }, "grok: no plan limit")
-check(throwsService { _ = try GrokParser.parse(Data(#"{"status":"ok","usedPercent":0,"partialFailure":"spend"}"#.utf8)) }, "grok: partial data is not shown")
-
 // Cursor
 func cursorScreen(_ title: String) -> String {
     "Loading usage data...\r\n\u{1B}[2K\u{1B}[1mUsage\u{1B}[22m • \(title)\r\n Category\u{1B}[8CCurrent\r\n Included\u{1B}[8C\u{1B}[36m43% used   ███░\u{1B}[39m\r\n   Auto          26% used   █░\r\n   API           81% used   █░\r\n On-Demand       Disabled\r\n Esc to close"

@@ -24,9 +24,6 @@ enum DemoData {
                 UsageWindow(id: "c", group: "Claude and GPT models", label: "5-hour", remainingPercent: 83, resetsAt: now + 3.6 * hour),
                 UsageWindow(id: "d", group: "Claude and GPT models", label: "Weekly", remainingPercent: 100, resetsAt: nil),
             ], resetsLeft: 0),
-            ProviderUsage(provider: .grok, plan: Plan(name: "Super", price: "$100/mo"), windows: [
-                UsageWindow(id: "a", label: "Weekly", remainingPercent: 68, resetsAt: now + 2.7 * day),
-            ]),
             ProviderUsage(provider: .cursor, plan: Plan(name: "Pro", price: "$20/mo"), windows: [
                 UsageWindow(id: "a", group: "Monthly", label: "Included", remainingPercent: 57, resetsAt: startOfDay + 12 * day, resetsOnDay: true),
                 UsageWindow(id: "b", group: "Monthly", label: "Auto", remainingPercent: 74, resetsAt: startOfDay + 12 * day, resetsOnDay: true),

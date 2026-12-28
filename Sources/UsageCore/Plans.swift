@@ -57,17 +57,6 @@ enum PlanCatalog {
         }
     }
 
-    /// https://grok.com/pricing
-    static func grok(_ name: String?) -> Plan? {
-        switch name {
-        case "Plus": return Plan(name: "Plus", price: "$8/mo")
-        case "Premium": return Plan(name: "Premium", price: "$30/mo")
-        case "Super": return Plan(name: "Super", price: "$100/mo")
-        case "Ultra": return Plan(name: "Ultra", price: "$200/mo")
-        default: return named(name)
-        }
-    }
-
     /// Cursor plans from before it became Grok Build, from the plan page in the grok.com help center.
     static func cursor(_ name: String?) -> Plan? {
         switch name {
