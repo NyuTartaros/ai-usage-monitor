@@ -31,7 +31,7 @@ The app asks the official command line tools, so each one must be installed and 
 | Section | Needs | What the app runs |
 | --- | --- | --- |
 | Codex | ChatGPT desktop app or [Codex CLI](https://developers.openai.com/codex/cli) | `codex app-server`, method `account/rateLimits/read` |
-| Claude | [Claude Code](https://code.claude.com/docs/en/setup), signed in with a subscription | `claude -p`, control request `get_usage`, and `claude auth status --json` for the plan, with `~/.claude.json` |
+| Claude | [Claude Code](https://code.claude.com/docs/en/setup), signed in with a subscription | `claude -p`, control request `get_usage` |
 | Gemini | [Antigravity CLI](https://antigravity.google/docs/cli/reference/) with `agy usage` | `agy usage --json`, and `agy acp` for the plan name |
 | Cursor | [Cursor CLI](https://cursor.com/cli), after `cursor-agent login` | the `/usage` screen of `cursor-agent` |
 
@@ -42,7 +42,7 @@ These are account queries, like typing `/usage` or `/status`. No prompt is sent 
 Good to know:
 
 - The CLIs report the plan but not its price. Prices are US list prices for monthly billing, read from each vendor's website on 2026-12-21. Taxes, discounts, yearly billing and other countries can differ. They are in [Plans.swift](Sources/UsageCore/Plans.swift).
-- Claude Code keeps reporting the plan from your last sign-in after you change it. The app uses the profile that Claude Code refreshes by itself, so a change shows up once that has happened. To force it, run `claude auth login`.
+- Claude Code keeps your plan on disk for up to a day. The app runs its check with an empty temporary settings folder, so Claude Code asks for the current plan each time, and a plan change shows at the next check. If that fails, the app uses the saved plan.
 - Google AI Ultra comes in two sizes with the same name. The app tells them apart by the tier id Antigravity reports. Plans without a known price show only their name.
 - To get the plan name, the app opens an empty Antigravity session every 6 hours in a temporary folder, sends nothing, and deletes the folder.
 - The Cursor CLI shows usage only on its interactive screen, so the app opens that screen in a hidden terminal and reads it. A Cursor update could break this. Cursor gives the reset day but no time. If your `cursor-agent` command has switched to the Grok CLI, there is no Cursor section.
@@ -56,7 +56,7 @@ Good to know:
 
 ## Privacy
 
-The app never reads, stores or sends your credentials. From `claude auth status` and `~/.claude.json`, which also hold account details, it uses only the plan and an organization id to check that both belong to the same account. The CLIs use their own sign-ins and talk to their own services. There is no analytics, and usage numbers stay in memory.
+The app never reads, stores or sends your credentials. The Claude profile (and `claude auth status`, if that fails) also holds account details. The app uses only the plan and an organization id, which it compares to make sure both belong to the same account. The CLIs use their own sign-ins and talk to their own services. There is no analytics, and usage numbers stay in memory.
 
 ## Settings
 

@@ -60,7 +60,7 @@ public enum CodexParser {
 public enum ClaudeParser {
     /// Parses the `control_response` to a `get_usage` control request.
     /// `account` is the output of `claude auth status --json` and `profile` is Claude Code's `.claude.json`.
-    /// Only the plan and the organization id are read from them.
+    /// Only the plan and the organization id are read from them. Leave `account` out if the profile was just fetched.
     public static func parse(_ data: Data, account: Data? = nil, profile: Data? = nil, now: Date = Date()) throws -> ProviderUsage {
         guard let response = try object(data)["response"] as? JSON else { throw UsageError.unexpectedResponse("no response") }
         if response["subtype"] as? String == "error" {
@@ -104,12 +104,13 @@ public enum ClaudeParser {
 }
 
 extension ClaudeParser {
-    /// `planTier` and `subscription_type` keep the plan from the last sign-in, even after the plan changes. Claude Code
-    /// refreshes the profile in `.claude.json` on its own, so that one wins if it belongs to the account in use.
+    /// `planTier` and `subscription_type` keep the plan from the last sign-in, even after the plan changes. The
+    /// profile in `.claude.json` is newer, so it wins, unless `account` shows that it belongs to another account.
     private static func plan(account: Data?, profile: Data?, subscription: String?) -> Plan? {
+        let isFresh = account == nil
         let account = account.flatMap { try? object($0) }
         if let saved = profile.flatMap({ try? object($0) })?["oauthAccount"] as? JSON,
-           let organization = saved["organizationUuid"] as? String, organization == account?["orgId"] as? String,
+           let organization = saved["organizationUuid"] as? String, isFresh || organization == account?["orgId"] as? String,
            let type = saved["organizationType"] as? String, type.hasPrefix("claude_") {
             let tier = saved["userRateLimitTier"] as? String ?? saved["organizationRateLimitTier"] as? String
             return PlanCatalog.claude(

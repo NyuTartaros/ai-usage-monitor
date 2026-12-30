@@ -57,7 +57,7 @@ public enum UsageFetcher {
     }
 
     private static func codex(_ executable: URL, _ environment: [String: String]) throws -> ProviderUsage {
-        let hello = #"{"id":1,"method":"initialize","params":{"clientInfo":{"name":"ai_usage_monitor","title":"AI Usage Monitor","version":"1.3.2"}}}"#
+        let hello = #"{"id":1,"method":"initialize","params":{"clientInfo":{"name":"ai_usage_monitor","title":"AI Usage Monitor","version":"1.3.3"}}}"#
         let output = try CommandRunner.run(executable, ["app-server"], environment: environment, input: [hello]) { line, send in
             switch field(line, "id") as? Int {
             case 1:
@@ -71,18 +71,38 @@ public enum UsageFetcher {
         return try CodexParser.parse(nonEmpty(output))
     }
 
+    /// Claude Code keeps the account profile, and with it the plan, for up to a day. With a new, empty settings folder it
+    /// has none and asks for the current one, so a plan change shows at the next check. The sign-in stays where it is:
+    /// only the CLI reads it.
     private static func claude(_ executable: URL, _ environment: [String: String]) throws -> ProviderUsage {
+        let ownFolder = environment["CLAUDE_CONFIG_DIR"].flatMap { $0.isEmpty ? nil : $0 }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("AIUsageMonitor-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        if (try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)) != nil {
+            var isolated = environment
+            isolated["CLAUDE_CONFIG_DIR"] = folder.path
+            isolated["CLAUDE_SECURESTORAGE_CONFIG_DIR"] = environment["CLAUDE_SECURESTORAGE_CONFIG_DIR"] ?? ownFolder ?? ""
+            if let reply = try? claudeUsage(executable, isolated),
+               let profile = try? Data(contentsOf: folder.appendingPathComponent(".claude.json")),
+               let usage = try? ClaudeParser.parse(reply, profile: profile), usage.plan != nil {
+                return usage
+            }
+        }
+
+        // Otherwise use the saved plan, which can be out of date. Without it the limits still show.
+        let reply = try claudeUsage(executable, environment)
+        let account = try? CommandRunner.run(executable, ["auth", "status", "--json"], environment: environment, timeout: 10)
+        let saved = URL(fileURLWithPath: ownFolder ?? NSHomeDirectory()).appendingPathComponent(".claude.json")
+        return try ClaudeParser.parse(reply, account: account?.data ?? Data(), profile: try? Data(contentsOf: saved))
+    }
+
+    private static func claudeUsage(_ executable: URL, _ environment: [String: String]) throws -> Data {
         let request = #"{"type":"control_request","request_id":"usage","request":{"subtype":"get_usage","skip_behaviors":true}}"#
         let arguments = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
                          "--no-session-persistence", "--strict-mcp-config", "--setting-sources", ""]
-        let output = try CommandRunner.run(executable, arguments, environment: environment, input: [request]) { line, _ in
+        return try nonEmpty(CommandRunner.run(executable, arguments, environment: environment, input: [request]) { line, _ in
             field(line, "type") as? String == "control_response"
-        }
-        // These only add the exact plan. Without them the limits still show.
-        let account = try? CommandRunner.run(executable, ["auth", "status", "--json"], environment: environment, timeout: 10)
-        let folder = environment["CLAUDE_CONFIG_DIR"].flatMap { $0.isEmpty ? nil : $0 } ?? NSHomeDirectory()
-        let profile = URL(fileURLWithPath: folder).appendingPathComponent(".claude.json")
-        return try ClaudeParser.parse(nonEmpty(output), account: account?.data, profile: try? Data(contentsOf: profile))
+        })
     }
 
     private static func antigravity(_ executable: URL, _ environment: [String: String]) throws -> ProviderUsage {
