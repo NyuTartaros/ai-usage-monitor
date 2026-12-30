@@ -89,6 +89,15 @@ check(try claudePlan("max", account: #"{"planTier":"max_5x"}"#) == Plan(name: "M
 check(try claudePlan("max", account: #"{"planTier":"max_20x"}"#) == Plan(name: "Ultra", price: "$200/mo"), "plan: claude ultra")
 check(try claudePlan("max", account: nil)?.price == "$100 or $200/mo" && claudePlan("max", account: "not json")?.name == "Max", "plan: claude max of unknown size")
 check(try claudePlan("pro", account: "{}")?.price == "$20/mo" && claudePlan("team", account: nil) == Plan(name: "Team"), "plan: claude pro and team")
+func claudePlanAfterChange(type: String, tier: String, organization: String = "org-a") throws -> Plan? {
+    let reply = #"{"response":{"response":{"subscription_type":"max","rate_limits":{"five_hour":{"utilization":1}}}}}"#
+    let profile = #"{"oauthAccount":{"organizationUuid":"\#(organization)","organizationType":"\#(type)","organizationRateLimitTier":"\#(tier)","userRateLimitTier":null}}"#
+    return try ClaudeParser.parse(Data(reply.utf8), account: Data(#"{"planTier":"max_20x","orgId":"org-a"}"#.utf8), profile: Data(profile.utf8)).plan
+}
+check(try claudePlanAfterChange(type: "claude_max", tier: "default_claude_max_5x")?.price == "$100/mo", "plan: claude downgrade shows without a new sign-in")
+check(try claudePlanAfterChange(type: "claude_max", tier: "default_claude_max_20x")?.name == "Ultra", "plan: claude ultra from the profile")
+check(try claudePlanAfterChange(type: "claude_pro", tier: "default_claude_ai") == Plan(name: "Pro", price: "$20/mo"), "plan: claude max to pro")
+check(try claudePlanAfterChange(type: "claude_pro", tier: "default_claude_ai", organization: "org-b")?.name == "Ultra", "plan: claude profile of another account is ignored")
 check(geminiPlan("Google AI Pro")?.price == "$19.99/mo" && geminiPlan("Google AI Ultra")?.price == "From $99.99/mo", "plan: gemini prices")
 check(geminiPlan("Google AI Ultra", id: "g1-ultra-lite-tier") == Plan(name: "Google AI Ultra 5x", price: "$99.99/mo"), "plan: gemini ultra 5x")
 check(geminiPlan("Google AI Ultra", id: "g1-ultra-tier") == Plan(name: "Google AI Ultra 20x", price: "$200/mo"), "plan: gemini ultra 20x")

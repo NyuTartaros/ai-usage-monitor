@@ -59,8 +59,9 @@ public enum CodexParser {
 
 public enum ClaudeParser {
     /// Parses the `control_response` to a `get_usage` control request.
-    /// `account` is the output of `claude auth status --json`. Only the plan is read from it.
-    public static func parse(_ data: Data, account: Data? = nil, now: Date = Date()) throws -> ProviderUsage {
+    /// `account` is the output of `claude auth status --json` and `profile` is Claude Code's `.claude.json`.
+    /// Only the plan and the organization id are read from them.
+    public static func parse(_ data: Data, account: Data? = nil, profile: Data? = nil, now: Date = Date()) throws -> ProviderUsage {
         guard let response = try object(data)["response"] as? JSON else { throw UsageError.unexpectedResponse("no response") }
         if response["subtype"] as? String == "error" {
             throw UsageError.service(response["error"] as? String ?? "Claude returned an error")
@@ -97,9 +98,26 @@ public enum ClaudeParser {
             }
         }
         guard !windows.isEmpty else { throw UsageError.service("Claude returned no limits right now. Will retry automatically.") }
-        let tier = account.flatMap { try? object($0) }?["planTier"] as? String
-        let plan = PlanCatalog.claude(tier: tier, subscription: body["subscription_type"] as? String)
+        let plan = plan(account: account, profile: profile, subscription: body["subscription_type"] as? String)
         return ProviderUsage(provider: .claude, plan: plan, windows: windows, fetchedAt: now)
+    }
+}
+
+extension ClaudeParser {
+    /// `planTier` and `subscription_type` keep the plan from the last sign-in, even after the plan changes. Claude Code
+    /// refreshes the profile in `.claude.json` on its own, so that one wins if it belongs to the account in use.
+    private static func plan(account: Data?, profile: Data?, subscription: String?) -> Plan? {
+        let account = account.flatMap { try? object($0) }
+        if let saved = profile.flatMap({ try? object($0) })?["oauthAccount"] as? JSON,
+           let organization = saved["organizationUuid"] as? String, organization == account?["orgId"] as? String,
+           let type = saved["organizationType"] as? String, type.hasPrefix("claude_") {
+            let tier = saved["userRateLimitTier"] as? String ?? saved["organizationRateLimitTier"] as? String
+            return PlanCatalog.claude(
+                tier: type == "claude_max" ? tier?.replacingOccurrences(of: "default_claude_", with: "") : nil,
+                subscription: String(type.dropFirst("claude_".count))
+            )
+        }
+        return PlanCatalog.claude(tier: account?["planTier"] as? String, subscription: subscription)
     }
 }
 

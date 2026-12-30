@@ -57,7 +57,7 @@ public enum UsageFetcher {
     }
 
     private static func codex(_ executable: URL, _ environment: [String: String]) throws -> ProviderUsage {
-        let hello = #"{"id":1,"method":"initialize","params":{"clientInfo":{"name":"ai_usage_monitor","title":"AI Usage Monitor","version":"1.3.1"}}}"#
+        let hello = #"{"id":1,"method":"initialize","params":{"clientInfo":{"name":"ai_usage_monitor","title":"AI Usage Monitor","version":"1.3.2"}}}"#
         let output = try CommandRunner.run(executable, ["app-server"], environment: environment, input: [hello]) { line, send in
             switch field(line, "id") as? Int {
             case 1:
@@ -78,9 +78,11 @@ public enum UsageFetcher {
         let output = try CommandRunner.run(executable, arguments, environment: environment, input: [request]) { line, _ in
             field(line, "type") as? String == "control_response"
         }
-        // Tells the sizes of Max apart. Without it the plan is only less exact.
+        // These only add the exact plan. Without them the limits still show.
         let account = try? CommandRunner.run(executable, ["auth", "status", "--json"], environment: environment, timeout: 10)
-        return try ClaudeParser.parse(nonEmpty(output), account: account?.data)
+        let folder = environment["CLAUDE_CONFIG_DIR"].flatMap { $0.isEmpty ? nil : $0 } ?? NSHomeDirectory()
+        let profile = URL(fileURLWithPath: folder).appendingPathComponent(".claude.json")
+        return try ClaudeParser.parse(nonEmpty(output), account: account?.data, profile: try? Data(contentsOf: profile))
     }
 
     private static func antigravity(_ executable: URL, _ environment: [String: String]) throws -> ProviderUsage {
